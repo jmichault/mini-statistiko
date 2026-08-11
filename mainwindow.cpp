@@ -27,7 +27,7 @@ long
  ,LPoints// nombre de points utilisés
  ;
 
-double
+long double
   TlfSommes[MAXVAR]// somme des x
  ,TlfCarres[MAXVAR]// somme des x*x
  ,TlfEcart[MAXVAR] // ecart-type de x
@@ -41,8 +41,8 @@ QString
  ;
 //int NbHeader=0; // nombre de lignes d'en-têtes
 
-double
-  TlfMat[MAXVAR][MAXVAR]
+long double
+  TlfMat[MAXPOLY][MAXPOLY]
 ;
 
 int DerPoly;
@@ -195,7 +195,7 @@ void MainWindow::on_Butono_sxargi_clicked()
 void MainWindow::on_Butono_Kor_clicked()
 {
  int i,j;
- double lfTmp;
+ long double lfTmp;
   for (i=0 ; i<MAXVAR ; i++)
   {
     TVarIsNum[i] = true;// au départ on suppose que toutes les variables sont numériques
@@ -211,38 +211,34 @@ void MainWindow::on_Butono_Kor_clicked()
   LPoints = 0;
   while (LCount < ui->TV_Datoj->model()->rowCount())
   {
-
     if (ui->CBGroupe->isChecked() )
-    { /*
-      for (j=0 ; j<nbVar ; j++)
+    {
+      long double Lfx[MAXVAR];
+      for (j=0 ; j<NbVar ; j++)
       {
         Lfx[j]=0;
-        Lfy[j]=0;
       }
-      for (i=1 ; i< ui->SEGroupe->value() )
+      for (i=0 ; i< ui->SBGroupe->value() ; i++)
       {
-        if not finvar then
-         begin
-          litVar;
-          for j:=0 to nbVar do
-           begin
-            lfx[j]:=lfx[j]+TlfVar[j];
-            lfy[j]:=lfy[j]+TlfVar[j];
-           end;
-          inc(lcount);
-         end
+        if (LCount <ui->TV_Datoj->model()->rowCount())
+        {
+          litVar(LCount);
+          for (j=0 ; j<NbVar ; j++)
+          {
+            Lfx[j] =Lfx[j]+TlfVar[j];
+          }
+          LCount++;
+        }
         else
          break;
-       end;
-      if i <SEGroupe.value+1 then
+      }
+      if (i< ui->SBGroupe->value())
        break;
-      inc(lPoints);
-      for j:=0 to nbVar do
-       begin
-        TlfVar[j]:=lfx[j]/segroupe.value;
-        TlfVar[j]:=lfy[j]/segroupe.value;
-       end;
-    */
+      LPoints++;
+      for (j=0 ; j<NbVar ; j++)
+      {
+        TlfVar[j]=Lfx[j]/ui->SBGroupe->value();
+      }
     }
     else
     {
@@ -257,7 +253,7 @@ void MainWindow::on_Butono_Kor_clicked()
       for ( j=0 ; j< NbVar ; j++)
        if(TVarIsNum[i] && TVarIsNum[j])
          TlfPdt[i][j]=TlfPdt[i][j] +TlfVar[i]*TlfVar[j];
-     }
+    }
   }
   // if not donnees then closefile(FicIn);
   ui->TW_Cor->setRowCount(NbVar);
@@ -337,7 +333,7 @@ void MainWindow::on_Butono_Kor_clicked()
 void resoutMatrice(int n)
 {
  int i,i2,j;
- double lfTmp;
+ long double lfTmp;
   for (i=0 ; i<=n ; i++)
   {
     //ramener le coefficient de la ieme inconnue à 1 :
@@ -384,7 +380,7 @@ int getvars(QString x)
   return -1;
 }
 
-double getvari(int x)
+long double getvari(int x)
 {
   return TlfVar[x-1];
 }
@@ -453,14 +449,14 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
     formule="";
     if (ui->CBUzuMoy->isChecked())
     {
-      double constante = -TlfMat[nbvars][nbvars+1];
+      long double constante = -TlfMat[nbvars][nbvars+1];
       if (ui->CBNomoj->isChecked())
       {
         for (int j=0 ; j<nbvars ; j++)
         {
           QString Nomo=ModelDatoj.header1[tVars[j]];
           Nomo.replace(' ','_');
-          double moy=TlfSommes[tVars[j]]/LPoints;
+          long double moy=TlfSommes[tVars[j]]/LPoints;
           constante += moy*(-TlfMat[j][nbvars+1]);
           if (moy>=0.0)
             formule.append(QString("(%1-%2)*%3+").arg(Nomo).arg(moy,0,'G',4).arg(-TlfMat[j][nbvars+1],0,'G',4));
@@ -475,7 +471,7 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
       {
         for (int j=0 ; j<nbvars ; j++)
         {
-          double moy=TlfSommes[tVars[j]]/LPoints;
+          long double moy=TlfSommes[tVars[j]]/LPoints;
           constante += moy*(-TlfMat[j][nbvars+1]);
           if (moy>=0.0)
             formule.append(QString("(:%1-%2)*%3+").arg(tVars[j]+1).arg(moy,0,'G',4).arg(-TlfMat[j][nbvars+1],0,'G',4));
@@ -506,7 +502,7 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
     }
     ModelRegLin.setData(ligne,1,formule);
     //calcul moyenne et écart type
-    double lfS,lfSC,lfS2,lfSC2,lfP,lfZ,lfTmp,lfEcart,lfY;
+    long double lfS,lfSC,lfS2,lfSC2,lfP,lfZ,lfTmp,lfEcart,lfY;
     lfS=0.0;
     lfSC=0.0;
     lfS2=0.0;
@@ -517,31 +513,31 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
     evalExpr(formule,getvars,&evalTokens);
     for(int ligneEnCours=0 ; ligneEnCours < ui->TV_Datoj->model()->rowCount() ; ligneEnCours++ )
     {
-      litVar(ligneEnCours);
-      /*
-      if form1.CBgroupe.checked then
-      begin
-        lfZ:=0;
-        lfy:=0;
-        for i:=1 to form1.SEGroupe.value do
-         begin
-          if ligneEncours < form1.SGDATA.rowcount then
-           begin
-            lfZ:=lfZ+EvalTok(getvari);
-            lfY:=lfY+strToFloat(form1.SGData.cells[varY,ligneEnCours]);
-            inc(ligneEnCours);
-           end
+      if (ui->CBGroupe->isChecked() )
+      {
+        lfZ=0;
+        lfY=0;
+        int i;
+        for (i=0 ; i< ui->SBGroupe->value() ; i++)
+        {
+          if (ligneEnCours < ui->TV_Datoj->model()->rowCount())
+          {
+            litVar(ligneEnCours);
+            lfZ= lfZ + evalTok(getvari,&evalTokens);
+            lfY = lfY + TlfVar[varY];
+            ligneEnCours++;
+          }
           else
            break;
-         end;
-        if i <form1.SEGroupe.value+1 then
+        }
+        if (i< ui->SBGroupe->value())
           break;
-        lfZ:=lfZ/form1.segroupe.value;
-        lfY:=lfy/form1.segroupe.value;
-      end
+        lfZ =lfZ/ui->SBGroupe->value();
+        lfY =lfY/ui->SBGroupe->value();
+      }
       else
-     */
       {
+        litVar(ligneEnCours);
         lfZ=evalTok(getvari,&evalTokens);
         lfY=TlfVar[varY];
       }
@@ -651,6 +647,11 @@ void MainWindow::on_PBRegLin_clicked()
     tVars[8]=ui->SBVar9->value()-1;
     RegLin(tVars,9,8);
   }
+  if(ui->SBNbImp->value() >9)
+  {
+    tVars[9]=ui->SBVar10->value()-1;
+    RegLin(tVars,10,9);
+  }
   for (nbVars=ui->SBNbImp->value()+1 ; nbVars <= ui->SBNbVars->value() ; nbVars++)
   {
     RegLins(tVars,nbVars);
@@ -675,6 +676,7 @@ void MainWindow::on_SBNbImp_valueChanged(int arg1)
     ui->SBVar7->setEnabled((arg1>=7)?true:false);
     ui->SBVar8->setEnabled((arg1>=8)?true:false);
     ui->SBVar9->setEnabled((arg1>=9)?true:false);
+    ui->SBVar10->setEnabled((arg1>=10)?true:false);
 }
 
 void MainWindow::on_PBForigu_clicked()
@@ -697,13 +699,13 @@ void MainWindow::on_PBAldonu_clicked()
   for (int i=0 ; i<ModelDatoj.rowCount() ; i++ )
   {
     litVar(i);
-    ModelDatoj.setData(i, Kol, evalTok(getvari,&evalTokens));
+    ModelDatoj.setData(i, Kol, (double)evalTok(getvari,&evalTokens));
   }
   if(ModelDatoj.getNbHeader()>=1) ModelDatoj.header1 << ui->LEFormule->text().arg(Kol+1);
   ModelDatoj.headerDataChanged(Qt::Horizontal, 0, ModelDatoj.header1.count());
 }
 
-static void remplitmatrice(int n,double tlfSXk[], double tlfSXkY[],int nbPoints)
+static void remplitmatrice(int n,long double tlfSXk[], long double tlfSXkY[],int nbPoints)
 {
   for ( int i=0 ; i<=n ; i++)
   {
@@ -738,8 +740,8 @@ void MainWindow::on_PBGraf_clicked()
 
   DerPoly=ui->SBDerPoly->value();
   // calcul des polynômes : préparation
-  double TlfSXk[MAXPOLY*2+2];
-  double TlfSXkY[MAXPOLY*2+2];
+  long double TlfSXk[MAXPOLY*2+2];
+  long double TlfSXkY[MAXPOLY*2+2];
   for (int i=0 ; i<=2*DerPoly ; i++)
   {
     TlfSXk[i]=0;
@@ -753,12 +755,12 @@ void MainWindow::on_PBGraf_clicked()
  int varY=ui->SBGraVarY->value()-1;
   ModelDatoj.sortN(varX,0,0,Qt::AscendingOrder); // trier
 
-  double moyX=TlfSommes[varX]/LCount;
-  double minX=moyX-2*TlfEcart[varX];
-  double maxX=moyX+2*TlfEcart[varX];
-  double moyY=TlfSommes[varY]/LCount;
-  double minY=moyY-2*TlfEcart[varY];
-  double maxY=moyY+2*TlfEcart[varY];
+  long double moyX=TlfSommes[varX]/LCount;
+  long double minX=moyX-2*TlfEcart[varX];
+  long double maxX=moyX+2*TlfEcart[varX];
+  long double moyY=TlfSommes[varY]/LCount;
+  long double minY=moyY-2*TlfEcart[varY];
+  long double maxY=moyY+2*TlfEcart[varY];
   qreal grafX=(moyX-minX)*W/(maxX-minX);
   qreal grafY=(maxY-moyY)*H/(maxY-minY);
 
@@ -774,19 +776,19 @@ void MainWindow::on_PBGraf_clicked()
   text->setPos(grafX,H - text->boundingRect().height()-1);
   int tailleEch=ModelDatoj.rowCount()/W*10;
   int nbEch=0;
-  double totX=0.0, totY=0.0;
+  long double totX=0.0, totY=0.0;
 
   for (int i=0 ; i<ModelDatoj.rowCount() ; i++ )
   {
     litVar(i);
-    double X=TlfVar[varX];
-    double Y=TlfVar[varY];
+    long double X=TlfVar[varX];
+    long double Y=TlfVar[varY];
     totX += X;
     totY += Y;
     if (++nbEch >= tailleEch)
     {
-      double moyX=  totX/nbEch;
-      double moyY = totY/nbEch;
+      long double moyX=  totX/nbEch;
+      long double moyY = totY/nbEch;
 //      if ((minX<moyX && moyX<maxX) && (minY<moyY && moyY<maxY))
       {
         grafX=(moyX-minX)*W/(maxX-minX);
@@ -808,7 +810,7 @@ void MainWindow::on_PBGraf_clicked()
         line->setToolTip(QString("X=%1,Y=%2").arg(X).arg(Y));
     }
     // préparation polynômes :
-    double lfTmp=1.0;
+    long double lfTmp=1.0;
     for (int j=0 ; j<=2*DerPoly ; j++)
     {
       TlfSXk[j]=TlfSXk[j]+lfTmp;
@@ -850,21 +852,21 @@ void MainWindow::on_PBGraf_clicked()
   ui->TV_Poly->setModel(&ModelPoly);
   // dessin des Polynômes :
   // degré 1 :
-  double realY = ModelPoly.data(0,1).toDouble()+minX*ModelPoly.data(1,1).toDouble();
-  double realY2 = ModelPoly.data(0,1).toDouble()+maxX*ModelPoly.data(1,1).toDouble();
+  long double realY = ModelPoly.data(0,1).toDouble()+minX*ModelPoly.data(1,1).toDouble();
+  long double realY2 = ModelPoly.data(0,1).toDouble()+maxX*ModelPoly.data(1,1).toDouble();
   grafY=(maxY-realY)*H/(maxY-minY);
-  double grafY2=(maxY-realY2)*H/(maxY-minY);
+  long double grafY2=(maxY-realY2)*H/(maxY-minY);
   line = scene->addLine(0,grafY,W,grafY2,polyPen);
   line->setToolTip(QString("poly 1"));
   for (int grafX=1 ; grafX<W-1 ; grafX++)
   {
       //    grafX=(X-minX)*W/(maxX-minX);
-    double realX=minX+(grafX*1.0)/W*(maxX-minX);
-    double realY;
+    long double realX=minX+(grafX*1.0)/W*(maxX-minX);
+    long double realY;
     for (int degre=2 ; degre<= DerPoly ; degre++)
     {
         realY=ModelPoly.data(0,degre).toDouble();
-        double Xn=realX;
+        long double Xn=realX;
         for (int i=1 ; i<= degre ; i++)
         {
           realY += ModelPoly.data(i,degre).toDouble()*Xn;

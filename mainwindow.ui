@@ -226,14 +226,14 @@
           <item>
            <widget class="QSpinBox" name="SBGroupe">
             <property name="enabled">
-             <bool>false</bool>
+             <bool>true</bool>
             </property>
            </widget>
           </item>
           <item>
            <widget class="QCheckBox" name="CBGroupe">
             <property name="enabled">
-             <bool>false</bool>
+             <bool>true</bool>
             </property>
             <property name="toolTip">
              <string>Ne efektivigita</string>
@@ -367,7 +367,7 @@
                 <string>Nombro</string>
                </property>
                <property name="maximum">
-                <number>9</number>
+                <number>10</number>
                </property>
               </widget>
              </item>
@@ -444,7 +444,10 @@
                <property name="enabled">
                 <bool>false</bool>
                </property>
-               <property name="value">
+               <property name="toolTip">
+                <string>Kvina variablo</string>
+               </property>
+               <property name="minimum">
                 <number>1</number>
                </property>
               </widget>
@@ -454,7 +457,10 @@
                <property name="enabled">
                 <bool>false</bool>
                </property>
-               <property name="value">
+               <property name="toolTip">
+                <string>Kvina variablo</string>
+               </property>
+               <property name="minimum">
                 <number>1</number>
                </property>
               </widget>
@@ -464,7 +470,10 @@
                <property name="enabled">
                 <bool>false</bool>
                </property>
-               <property name="value">
+               <property name="toolTip">
+                <string>Kvina variablo</string>
+               </property>
+               <property name="minimum">
                 <number>1</number>
                </property>
               </widget>
@@ -474,7 +483,23 @@
                <property name="enabled">
                 <bool>false</bool>
                </property>
-               <property name="value">
+               <property name="toolTip">
+                <string>Kvina variablo</string>
+               </property>
+               <property name="minimum">
+                <number>1</number>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QSpinBox" name="SBVar10">
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
+               <property name="toolTip">
+                <string>Kvina variablo</string>
+               </property>
+               <property name="minimum">
                 <number>1</number>
                </property>
               </widget>

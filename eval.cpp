@@ -4,12 +4,12 @@
 
 // fonction qui calcule la valeur numérique de l'expression qui a été précédemment analysée par EvalExpr
 // la fonction getvari renvoie la valeur numérique de la variable d'indice i
-double evalTok(TF getvari,QList<struct TTok> *lesToken)
+long double evalTok(TF getvari,QList<struct TTok> *lesToken)
 {
-  QVarLengthArray<double, 20> laPile(0);
+  QVarLengthArray<long double, 20> laPile(0);
   for(int posTok=0 ; posTok<lesToken->length() ; posTok++)
   {
-    double x1;
+    long double x1;
     switch ((*lesToken)[posTok].typeTok)
     {
      case tok_nop:// rien à faire
@@ -52,7 +52,7 @@ double evalTok(TF getvari,QList<struct TTok> *lesToken)
  return laPile.last();
 }
 
-//*
+/*
 // pour tests :
 void printResEval(QList<struct TTok> *lesToken)
 {
@@ -97,7 +97,7 @@ void printResEval(QList<struct TTok> *lesToken)
   msgBox.setText("formule :  "+formule);
   msgBox.exec();
 }
-//*/
+*/
 
 void afficheMessage(const QString &msg)
 {
@@ -113,7 +113,7 @@ void afficheMessage(const QString &msg)
 // la fonction getvars renvoie le numéro de la variable
 void evalExpr(QString sExpr,TF2 getvars, QList<struct TTok> *lesToken)
 {
- double tmpLf;
+ long double tmpLf;
  int posErr; // position du caractère en cours d'analyse
  QString sRes,sExpr2;
  QChar car1,carTest;
@@ -282,5 +282,4 @@ void evalExpr(QString sExpr,TF2 getvars, QList<struct TTok> *lesToken)
     sExpr=sExpr.mid(posErr+1,sExpr.length());
     posErr=0;
   }
-  //printResEval(lesToken);
 }
