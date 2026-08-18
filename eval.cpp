@@ -1,15 +1,16 @@
 #include <QString>
 #include <QMessageBox>
+
 #include "eval.h"
 
 // fonction qui calcule la valeur numérique de l'expression qui a été précédemment analysée par EvalExpr
 // la fonction getvari renvoie la valeur numérique de la variable d'indice i
-long double evalTok(TF getvari,QList<struct TTok> *lesToken)
+mpfr_ptr evalTok(TF getvari,QList<struct TTok> *lesToken)
 {
-  QVarLengthArray<long double, 20> laPile(0);
+  QVarLengthArray<mpfr_ptr, 20> laPile(0);
   for(int posTok=0 ; posTok<lesToken->length() ; posTok++)
   {
-    long double x1;
+    mpfr_ptr x1;
     switch ((*lesToken)[posTok].typeTok)
     {
      case tok_nop:// rien à faire
@@ -23,28 +24,28 @@ long double evalTok(TF getvari,QList<struct TTok> *lesToken)
      case op_plus:
       x1=laPile.last();
       laPile.resize(laPile.count()-1);
-      laPile.last() += x1;
+      mpfr_add(laPile.last(),laPile.last() , x1,MPFR_RNDD);
       break;
      case op_moins:
       x1=laPile.last();
       laPile.resize(laPile.count()-1);
-      laPile.last() -= x1;
+      mpfr_sub(laPile.last(),laPile.last() , x1,MPFR_RNDD);
       break;
      case op_div:
       x1=laPile.last();
       laPile.resize(laPile.count()-1);
-      laPile.last() /= x1;
+      mpfr_div(laPile.last(),laPile.last() , x1,MPFR_RNDD);
       break;
      case op_mult:
       x1=laPile.last();
       laPile.resize(laPile.count()-1);
-      laPile.last() *= x1;
+      mpfr_mul(laPile.last(),laPile.last() , x1,MPFR_RNDD);
       break;
      case tok_exp:
-      laPile.last()=exp(laPile.last());
+      // FARINDAĴO laPile.last()=exp(laPile.last());
       break;
      case tok_log:
-      laPile.last()=log(laPile.last());
+      // FARINDAĴO laPile.last()=log(laPile.last());
      default:
       break;
     }
@@ -113,7 +114,8 @@ void afficheMessage(const QString &msg)
 // la fonction getvars renvoie le numéro de la variable
 void evalExpr(QString sExpr,TF2 getvars, QList<struct TTok> *lesToken)
 {
- long double tmpLf;
+ mpfr_t tmpLf;
+ mpfr_init2 (tmpLf, PREC);
  int posErr; // position du caractère en cours d'analyse
  QString sRes,sExpr2;
  QChar car1,carTest;
@@ -132,6 +134,7 @@ void evalExpr(QString sExpr,TF2 getvars, QList<struct TTok> *lesToken)
     if(posErr) {sExpr=sExpr.mid(posErr);posErr=0;}
     car1=sExpr[posErr];
     struct TTok x;
+    mpfr_init2(x.valeur , PREC);
     // on s'attend à trouver une variable, un nombre ou une parenthèse ouvrante.
     switch (car1.toLatin1())
     {
@@ -174,9 +177,9 @@ void evalExpr(QString sExpr,TF2 getvars, QList<struct TTok> *lesToken)
         else break;
       }
       sRes=sExpr.mid(0,posErr);
-      tmpLf=sRes.toDouble();
+      mpfr_set_d(tmpLf,sRes.toDouble(),MPFR_RNDD);
       x.typeTok=tok_val;
-      x.valeur=tmpLf;
+      mpfr_set(x.valeur,tmpLf,MPFR_RNDD);
       lesToken->append(x);
       while(attente.count() && attente.last()!= tok_nop)
       {

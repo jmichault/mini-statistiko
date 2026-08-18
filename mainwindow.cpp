@@ -13,7 +13,7 @@
 #define MaxP 0.980
 
 // degré maximum du polynôme
-#define MAXPOLY 10
+#define MAXPOLY 15
 
 bool
   TVarIsNum[MAXVAR] // la variable est-elle numérique ?
@@ -27,12 +27,13 @@ long
  ,LPoints// nombre de points utilisés
  ;
 
-long double
-  TlfSommes[MAXVAR]// somme des x
- ,TlfCarres[MAXVAR]// somme des x*x
- ,TlfEcart[MAXVAR] // ecart-type de x
- ,TlfVar[MAXVAR]
- ,TlfPdt[MAXVAR][MAXVAR] // somme des x*y
+mpfr_t
+  TmpSommes[MAXVAR]// somme des x
+ ,TmpCarres[MAXVAR]// somme des x*x
+ ,TmpEcart[MAXVAR] // ecart-type de x
+ ,TmpVar[MAXVAR]
+ ,TmpPdt[MAXVAR][MAXVAR] // somme des x*y
+ ,TmpMat[MAXPOLY][MAXPOLY+1]
 ;
 
 QString
@@ -41,28 +42,24 @@ QString
  ;
 //int NbHeader=0; // nombre de lignes d'en-têtes
 
-long double
-  TlfMat[MAXPOLY][MAXPOLY]
-;
-
 int DerPoly;
 
 /******************* *
- TlfMat:array[0..MAXPOLY,0..MAXPOLY+1]of extended;
+ TmpMat:array[0..MAXPOLY,0..MAXPOLY+1]of extended;
   lfPoly:array[0..MAXPOLY]of extended;
  lfX0,lfX1,lfY0,lfY1:extended;
  Precisionx:integer;//nb de points sur la courbe moyenne
  MinEchX:integer;// nb min de valeurs pour unpoint pour l'afficher
  Ficin:Textfile;
-TlfSomme,TlfCompte,TlfCarre:array[0..PRECISIONXMax] of extended;
-TlfA     // coefficients A des plans (Z = a.X + b.Y + c)
-  ,TlfB  // coefficients B des plans
-  ,TlfC  // coefficients C des plans
-  ,TlfS  // somme des Z
-  ,TlfSC // sommes des Z*Z
-  ,TlfP  // somme des Z*variable
-  ,TlfS2 // somme des (Z-variable)
-  ,TlfSC2// somme des (Z-variable)*(Z-variable)
+TmpSomme,TmpCompte,TmpCarre:array[0..PRECISIONXMax] of extended;
+TmpA     // coefficients A des plans (Z = a.X + b.Y + c)
+  ,TmpB  // coefficients B des plans
+  ,TmpC  // coefficients C des plans
+  ,TmpS  // somme des Z
+  ,TmpSC // sommes des Z*Z
+  ,TmpP  // somme des Z*variable
+  ,TmpS2 // somme des (Z-variable)
+  ,TmpSC2// somme des (Z-variable)*(Z-variable)
  :array[0..MAXVAR*MAXVAR] of extended;
  Tix     // indice variable x
  ,Tiy    // indice variable y
@@ -78,6 +75,18 @@ MainWindow::MainWindow(QWidget *parent)
     ui->tabWidget->setTabEnabled(1,false);
     ui->tabWidget->setTabEnabled(2,false);
     ui->tabWidget->setTabEnabled(3,false);
+  for (int i=0 ; i<MAXVAR ; i++)
+  {
+    mpfr_init2 (TmpSommes[i], PREC);
+    mpfr_init2 (TmpCarres[i], PREC);
+    mpfr_init2 (TmpEcart[i], PREC);
+    mpfr_init2 (TmpVar[i], PREC);
+    for (int j=0 ; j<MAXVAR ; j++)
+      mpfr_init2 (TmpPdt[i][j], PREC);
+  }
+  for (int i=0 ; i<MAXPOLY ; i++)
+    for (int j=0 ; j<=MAXPOLY ; j++)
+      mpfr_init2 (TmpMat[i][j], PREC);
 
 }
 
@@ -128,7 +137,7 @@ void MainWindow::litNomsVar()
 void MainWindow::litVar(int ligne)
 {
  long i;
-  TlfVar[0]=1;
+  mpfr_set_d(TmpVar[0],1.0,MPFR_RNDD);
   if (Donnees)
   {
     for (i=0 ; i<ModelDatoj.columnCount() ; i++)
@@ -137,13 +146,15 @@ void MainWindow::litVar(int ligne)
       {
         QModelIndex idx = (ui->TV_Datoj->model()->index(ligne,i));
         bool doubleOk;
-        TlfVar[i]=ui->TV_Datoj->model()->data(idx).toDouble(&doubleOk);
+        double tmpLf = ui->TV_Datoj->model()->data(idx).toDouble(&doubleOk);
         if (!doubleOk)
           TVarIsNum[i]=false;
+	else 
+          mpfr_set_d(TmpVar[i], tmpLf, MPFR_RNDD);
       }
     }
   }
-  //else litLigneTxt(ficin,TVarIsNum,TlfVar,nbVar);
+  //else litLigneTxt(ficin,TVarIsNum,TmpVar,nbVar);
 }
 
 MainWindow::~MainWindow()
@@ -195,28 +206,33 @@ void MainWindow::on_Butono_sxargi_clicked()
 void MainWindow::on_Butono_Kor_clicked()
 {
  int i,j;
- long double lfTmp;
+ mpfr_t lfTmp , lfTmp2 ;
+  mpfr_inits2 (PREC , lfTmp , lfTmp2 , (mpfr_ptr)NULL );
   for (i=0 ; i<MAXVAR ; i++)
   {
     TVarIsNum[i] = true;// au départ on suppose que toutes les variables sont numériques
-    TlfSommes[i] = 0;
-    TlfCarres[i] = 0;// somme des x*x
-    TlfEcart[i] = 0;// ecart-type de x
+    mpfr_set_d(TmpSommes[i],0.0,MPFR_RNDD); // somme des x
+    mpfr_set_d(TmpCarres[i],0.0,MPFR_RNDD); // somme des x*x
+    mpfr_set_d(TmpEcart[i],0.0,MPFR_RNDD);  // ecart-type de x
     for (j=0 ; j<MAXVAR ; j++)
-      TlfPdt[i][j] =0.0;
+      mpfr_set_d(TmpPdt[i][j],0.0,MPFR_RNDD);
   }
   litNomsVar();
   // boucle de lecture de la tableview :
   LCount = 0;
   LPoints = 0;
+  mpfr_t Lfx[MAXVAR];
+  for (j=0 ; j<NbVar ; j++)
+  {
+    mpfr_init2 (Lfx[j], PREC);
+  }
   while (LCount < ui->TV_Datoj->model()->rowCount())
   {
     if (ui->CBGroupe->isChecked() )
     {
-      long double Lfx[MAXVAR];
       for (j=0 ; j<NbVar ; j++)
       {
-        Lfx[j]=0;
+        mpfr_set_d(Lfx[j],0.0,MPFR_RNDD);
       }
       for (i=0 ; i< ui->SBGroupe->value() ; i++)
       {
@@ -225,7 +241,7 @@ void MainWindow::on_Butono_Kor_clicked()
           litVar(LCount);
           for (j=0 ; j<NbVar ; j++)
           {
-            Lfx[j] =Lfx[j]+TlfVar[j];
+            mpfr_add (Lfx[j] ,Lfx[j],TmpVar[j],MPFR_RNDD);
           }
           LCount++;
         }
@@ -237,7 +253,7 @@ void MainWindow::on_Butono_Kor_clicked()
       LPoints++;
       for (j=0 ; j<NbVar ; j++)
       {
-        TlfVar[j]=Lfx[j]/ui->SBGroupe->value();
+        mpfr_div_si (TmpVar[j] ,Lfx[j],ui->SBGroupe->value(),MPFR_RNDD);
       }
     }
     else
@@ -248,11 +264,15 @@ void MainWindow::on_Butono_Kor_clicked()
     }
     for (i=0 ; i< NbVar ; i++)
     {
-      TlfSommes[i]=TlfSommes[i]+TlfVar[i];
-      TlfCarres[i]=TlfCarres[i]+TlfVar[i]*TlfVar[i];
+      mpfr_add ( TmpSommes[i] , TmpSommes[i] , TmpVar[i] , MPFR_RNDD);
+      mpfr_sqr ( lfTmp , TmpVar[i] , MPFR_RNDD);
+      mpfr_add ( TmpCarres[i] , TmpCarres[i] , lfTmp , MPFR_RNDD);
       for ( j=0 ; j< NbVar ; j++)
        if(TVarIsNum[i] && TVarIsNum[j])
-         TlfPdt[i][j]=TlfPdt[i][j] +TlfVar[i]*TlfVar[j];
+        {
+          mpfr_mul ( lfTmp , TmpVar[i] , TmpVar[j] , MPFR_RNDD);
+          mpfr_add ( TmpPdt[i][j] , TmpPdt[i][j] , lfTmp , MPFR_RNDD);
+	}
     }
   }
   // if not donnees then closefile(FicIn);
@@ -264,9 +284,22 @@ void MainWindow::on_Butono_Kor_clicked()
   {
     if(TVarIsNum[i])
     {
-       lfTmp=(TlfCarres[i]/LPoints-TlfSommes[i]*TlfSommes[i]/LPoints/LPoints);
-       if (lfTmp >0) TlfEcart[i]=sqrt(lfTmp);
-       else TlfEcart[i]=0;
+      //  lfTmp=(TmpCarres[i]/LPoints-TmpSommes[i]*TmpSommes[i]/LPoints/LPoints);
+      mpfr_sqr ( lfTmp , TmpSommes[i] , MPFR_RNDD);
+      mpfr_div_si (lfTmp , lfTmp , LPoints*LPoints ,MPFR_RNDD);
+      mpfr_div_si (lfTmp2 , TmpCarres[i] , LPoints ,MPFR_RNDD);
+      mpfr_sub ( lfTmp , lfTmp2 , lfTmp , MPFR_RNDD);
+      
+      // if (lfTmp >0) TmpEcart[i]=sqrt(lfTmp);
+      if ( mpfr_sgn(lfTmp) >0 )
+      {
+        mpfr_sqrt ( TmpEcart[i] , lfTmp , MPFR_RNDD);
+      }
+       //else TmpEcart[i]=0;
+      else
+      {
+	mpfr_set_ui ( TmpEcart[i] , 0 , MPFR_RNDD);
+      }
        ui->TW_Cor->setColumnWidth(i+1,70);
     }
     else
@@ -281,9 +314,19 @@ void MainWindow::on_Butono_Kor_clicked()
     else
       VLabels->append(QString("%1").arg(i+1));
     if (i==0)
-      HLabels->append(QString("N°:      %1\nmoyenne :  %2\nécart type : %3").arg(i+1).arg(TlfSommes[i]/LPoints,0,'g',3).arg(TlfEcart[i],0,'g',3));
+    {
+      long double somme,ecart;
+      somme = mpfr_get_ld(TmpSommes[i],MPFR_RNDD)/LPoints;
+      ecart = mpfr_get_ld(TmpEcart[i],MPFR_RNDD);
+      HLabels->append(QString("N°:      %1\nmoyenne :  %2\nécart type : %3").arg(i+1).arg(somme,0,'g',3).arg(ecart,0,'g',3));
+    }
     else
-      HLabels->append(QString("%1\n%2\n%3").arg(i+1).arg(TlfSommes[i]/LPoints,0,'g',3).arg(TlfEcart[i],0,'g',3));
+    {
+      long double somme,ecart;
+      somme = mpfr_get_ld(TmpSommes[i],MPFR_RNDD)/LPoints;
+      ecart = mpfr_get_ld(TmpEcart[i],MPFR_RNDD);
+      HLabels->append(QString("%1\n%2\n%3").arg(i+1).arg(somme,0,'g',3).arg(ecart,0,'g',3));
+    }
   }
   ui->TW_Cor->setVerticalHeaderLabels(*VLabels);
   ui->TW_Cor->setHorizontalHeaderLabels(*HLabels);
@@ -295,20 +338,28 @@ void MainWindow::on_Butono_Kor_clicked()
     {
       if(TVarIsNum[j])
       {
-         lfTmp=TlfPdt[i][j]/LPoints-TlfSommes[i]*TlfSommes[j]/LPoints/LPoints;
-         if ( (TlfEcart[i] != 0) && (TlfEcart[j]!=0))
-            lfTmp= lfTmp/TlfEcart[i]/TlfEcart[j];
-         else lfTmp=0;
-         QTableWidgetItem *item=new QTableWidgetItem(QString("%1").arg(lfTmp,0,'g',3));
+         //lfTmp=TmpPdt[i][j]/LPoints-TmpSommes[i]*TmpSommes[j]/LPoints/LPoints;
+         mpfr_mul ( lfTmp , TmpSommes[i], TmpSommes[j] , MPFR_RNDD);
+         mpfr_div_si (lfTmp , lfTmp , LPoints*LPoints ,MPFR_RNDD);
+         mpfr_div_si (lfTmp2 , TmpPdt[i][j] , LPoints ,MPFR_RNDD);
+         mpfr_sub ( lfTmp , lfTmp2 , lfTmp , MPFR_RNDD);
+         if ( (mpfr_sgn(TmpEcart[i]) != 0) && (mpfr_sgn(TmpEcart[j]) != 0))
+	 {
+            mpfr_div ( lfTmp , lfTmp, TmpEcart[i] , MPFR_RNDD);
+            mpfr_div ( lfTmp , lfTmp, TmpEcart[j] , MPFR_RNDD);
+	 }
+         else mpfr_set_ui(lfTmp,0, MPFR_RNDD);
+	 long double lfVal = mpfr_get_ld(lfTmp,MPFR_RNDD);
+         QTableWidgetItem *item=new QTableWidgetItem(QString("%1").arg(lfVal,0,'g',3));
          //int brillance=trunc(abs(lfTmp*127));
          //item->setBackground(QColor(100+brillance/2,100+brillance,100+brillance/2));
          //item->setForeground(QColor(128+brillance,128+brillance,128+brillance));
 
-         if(lfTmp>0.9 || lfTmp<-0.9)
+         if(mpfr_cmp_d(lfTmp,0.9)>0 || mpfr_cmp_d(lfTmp,-0.9)<0)
            item->setForeground(Qt::red);
-         else if(lfTmp>0.5 || lfTmp<-0.5)
+         else if(mpfr_cmp_d(lfTmp,0.5)>0 || mpfr_cmp_d(lfTmp,-0.5)<0)
            item->setForeground(Qt::magenta);
-         else if(lfTmp>0.3 || lfTmp<-0.3)
+         else if(mpfr_cmp_d(lfTmp,0.3)>0 || mpfr_cmp_d(lfTmp,-0.3)<0)
            item->setForeground(Qt::darkMagenta);
          else
            item->setForeground(Qt::gray);
@@ -322,50 +373,77 @@ void MainWindow::on_Butono_Kor_clicked()
   ui->tabWidget->setTabEnabled(1,true);
   ui->tabWidget->setTabEnabled(2,true);
   ui->tabWidget->setTabEnabled(3,true);
+  mpfr_clears (lfTmp , lfTmp2 , (mpfr_ptr)NULL );
+  for (j=0 ; j<NbVar ; j++)
+  {
+    mpfr_clear (Lfx[j]);
+  }
 }
 
+void afficheMatrice(int n)
+{
+  for ( int i=0 ; i<=n ; i++)
+  {
+    for ( int j=0 ; j<=n+1 ; j++)
+    {
+      printf(" %5.3Lf ",mpfr_get_ld(TmpMat[i][j],MPFR_RNDD));
+    }
+    printf("\n");
+  }
+}
 
 /**********************
- * résout le système de (n+1) équations à (n+1) inconnues contenu dans TlfMat.
- *  equation i :  somme(0<=j<=n) des ( Xj * TlfMat[i][j] ) + TlfMat[i][n+1] = 0
- * TlfMat est donc un tableau de (n+1) lignes * (n+2) colonnes.
+ * résout le système de (n+1) équations à (n+1) inconnues contenu dans TmpMat.
+ *  equation i :  somme(0<=j<=n) des ( Xj * TmpMat[i][j] ) + TmpMat[i][n+1] = 0
+ * TmpMat est donc un tableau de (n+1) lignes * (n+2) colonnes.
 *************************/
 void resoutMatrice(int n)
 {
  int i,i2,j;
- long double lfTmp;
+ mpfr_t lfTmp;
+ mpfr_init2(lfTmp , PREC);
+  printf("matrice à résoudre :\n");
+  afficheMatrice(n);
   for (i=0 ; i<=n ; i++)
   {
     //ramener le coefficient de la ieme inconnue à 1 :
-    lfTmp=TlfMat[i][i];
-    //TODO gérer le cas TlfMat[i][i] == 0.0 ...
+    mpfr_set ( lfTmp , TmpMat[i][i] , MPFR_RNDD);
+    //TODO gérer le cas TmpMat[i][i] == 0.0 ...
     //
     for ( j=0 ; j<=n+1 ; j++)
-       if (lfTmp !=0.0)
-         TlfMat[i][j]=TlfMat[i][j] / lfTmp;
-    // on a donc Xi = - (somme des (Xj * TlfMat[i][j] ) -TlfMat[i][n] .
+       if (mpfr_sgn(lfTmp) !=0)
+	 mpfr_div(TmpMat[i][j] , TmpMat[i][j] , lfTmp, MPFR_RNDD);
+    // on a donc Xi = - (somme des (Xj * TmpMat[i][j] ) -TmpMat[i][n] .
     // on remplace Xi par sa valeur dans les équations suivantes :
-    // dans les équations suivantes :
     for ( i2=i+1 ; i2<=n ; i2++)
     {
       for ( j=i+1 ; j<=n+1 ; j++)
-          TlfMat[i2][j]=TlfMat[i2][j] - TlfMat[i][j]*TlfMat[i2][i];
-      TlfMat[i2][i]=0;
+      {
+	  mpfr_mul(lfTmp , TmpMat[i][j],TmpMat[i2][i] , MPFR_RNDD);
+	  mpfr_sub(TmpMat[i2][j] , TmpMat[i2][j] , lfTmp , MPFR_RNDD);
+      }
+      mpfr_set_si(TmpMat[i2][i] , 0 , MPFR_RNDD);
     }
   }
-  // on obtient ainsi la valeur de Xn dans -TlfMat[n][n+1], on répercute sa valeur
+  printf("matrice simplifiée :\n");
+  afficheMatrice(n);
+  // on obtient ainsi la valeur de Xn dans -TmpMat[n][n+1], on répercute sa valeur
   // dans les équations précédentes, ce qui nous donne Xn-1, ... :
   for (i=n ; i>=1 ; i--)
   {
     // remplacer la ieme inconnue par sa valeur
-    // dans les équations précédentes :
+    // dans les équations précédentes :
     for ( i2=i-1 ; i2>=0 ; i2--)
     {
-        TlfMat[i2][n+1] =TlfMat[i2][n+1]- TlfMat[i][n+1]*TlfMat[i2][i];
-        TlfMat[i2][i]=0;
+	mpfr_mul(lfTmp ,  TmpMat[i][n+1] , TmpMat[i2][i] , MPFR_RNDD);
+	mpfr_sub(TmpMat[i2][n+1] , TmpMat[i2][n+1] , lfTmp , MPFR_RNDD);
+        mpfr_set_si( TmpMat[i2][i] , 0 , MPFR_RNDD);
     }
   }
+  printf("matrice résolue :\n");
+  afficheMatrice(n);
    // normalement, on obtient une matrice carrée diagonale unitaire + les solutions dans la dernière colonne
+  mpfr_clear(lfTmp);
 }
 
 int getvars(QString x)
@@ -380,9 +458,9 @@ int getvars(QString x)
   return -1;
 }
 
-long double getvari(int x)
+mpfr_ptr getvari(int x)
 {
-  return TlfVar[x-1];
+  return TmpVar[x-1];
 }
 
 //Régression linéaire multiple :
@@ -420,19 +498,22 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
 {
  int varY;// numéro de la variable à expliquer
  QString formule,tmpstr;
+ mpfr_t lfTmp, lfTmp2, constante, moy;
+  mpfr_inits2 ( PREC , lfTmp, lfTmp2, constante, moy , (mpfr_ptr)NULL );
   varY=ui->SB_Reg_V0->value()-1;
     // remplir la matrice des équations à résoudre
     for (int i=0 ; i<nbvars ; i++)
     {
       for (int j=0 ; j<nbvars ; j++)
-        TlfMat[i][j]=TlfPdt[tVars[i]][tVars[j]]/LPoints;
-      TlfMat[i][nbvars]= TlfSommes[tVars[i]]/LPoints;
-      TlfMat[i][nbvars+1]= -TlfPdt[tVars[i]][varY]/LPoints;
+        mpfr_div_si( TmpMat[i][j] , TmpPdt[tVars[i]][tVars[j]] , LPoints , MPFR_RNDD);
+      mpfr_div_si( TmpMat[i][nbvars] , TmpSommes[tVars[i]] , LPoints , MPFR_RNDD);
+      mpfr_div_si( lfTmp , TmpPdt[tVars[i]][varY] , LPoints , MPFR_RNDD);
+      mpfr_neg (  TmpMat[i][nbvars+1] , lfTmp , MPFR_RNDD);
     }
     for (int j=0 ; j<nbvars ; j++)
-      TlfMat[nbvars][j]=TlfSommes[tVars[j]];
-    TlfMat[nbvars][nbvars] = LPoints;
-    TlfMat[nbvars][nbvars+1] = -TlfSommes[varY];
+      mpfr_set ( TmpMat[nbvars][j] , TmpSommes[tVars[j]], MPFR_RNDD);
+    mpfr_set_si ( TmpMat[nbvars][nbvars] , LPoints, MPFR_RNDD);
+    mpfr_neg ( TmpMat[nbvars][nbvars+1] , TmpSommes[varY] , MPFR_RNDD);
     // résoudre la matrice
     resoutMatrice(nbvars);
     //afficher la liste des variables
@@ -449,65 +530,71 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
     formule="";
     if (ui->CBUzuMoy->isChecked())
     {
-      long double constante = -TlfMat[nbvars][nbvars+1];
+      mpfr_set_si( constante , 0 , MPFR_RNDD );
+      mpfr_sub (constante , constante , TmpMat[nbvars][nbvars+1] , MPFR_RNDD );
       if (ui->CBNomoj->isChecked())
       {
         for (int j=0 ; j<nbvars ; j++)
         {
           QString Nomo=ModelDatoj.header1[tVars[j]];
           Nomo.replace(' ','_');
-          long double moy=TlfSommes[tVars[j]]/LPoints;
-          constante += moy*(-TlfMat[j][nbvars+1]);
-          if (moy>=0.0)
-            formule.append(QString("(%1-%2)*%3+").arg(Nomo).arg(moy,0,'G',4).arg(-TlfMat[j][nbvars+1],0,'G',4));
+          mpfr_div_si (moy , TmpSommes[tVars[j]] , LPoints , MPFR_RNDD );
+	  mpfr_mul ( lfTmp , moy , TmpMat[j][nbvars+1] , MPFR_RNDD );
+	  mpfr_sub ( constante , constante , lfTmp , MPFR_RNDD );
+	  long double ldTmp = mpfr_get_ld(TmpMat[j][nbvars+1] , MPFR_RNDD );
+	  long double ldMoy = mpfr_get_ld(moy , MPFR_RNDD );
+          if (mpfr_sgn(moy)>=0)
+            formule.append(QString("(%1-%2)*%3+").arg(Nomo).arg(ldMoy,0,'G',4).arg(-ldTmp,0,'G',4));
           else
-            formule.append(QString("(%1+%2)*%3+").arg(Nomo).arg(-moy,0,'G',4).arg(-TlfMat[j][nbvars+1],0,'G',4));
+            formule.append(QString("(%1+%2)*%3+").arg(Nomo).arg(-ldMoy,0,'G',4).arg(-ldTmp,0,'G',4));
         }
-        if(constante <0)
+        if(mpfr_sgn(constante) <0)
             formule.truncate(formule.length()-1);
-        formule.append(QString("%1").arg(constante,0,'G',4));
+        formule.append(QString("%1").arg(mpfr_get_ld(constante, MPFR_RNDD ) ,0,'G',4));
       }
       else
       {
         for (int j=0 ; j<nbvars ; j++)
         {
-          long double moy=TlfSommes[tVars[j]]/LPoints;
-          constante += moy*(-TlfMat[j][nbvars+1]);
-          if (moy>=0.0)
-            formule.append(QString("(:%1-%2)*%3+").arg(tVars[j]+1).arg(moy,0,'G',4).arg(-TlfMat[j][nbvars+1],0,'G',4));
+          mpfr_div_si (moy , TmpSommes[tVars[j]] , LPoints , MPFR_RNDD );
+	  mpfr_mul ( lfTmp , moy , TmpMat[j][nbvars+1] , MPFR_RNDD );
+	  mpfr_sub ( constante , constante , lfTmp , MPFR_RNDD );
+          if (mpfr_sgn(moy)>=0)
+            formule.append(QString("(:%1-%2)*%3+").arg(tVars[j]+1).arg(mpfr_get_ld(moy, MPFR_RNDD ) ,0,'G',4).arg(-mpfr_get_ld(TmpMat[j][nbvars+1], MPFR_RNDD ) ,0,'G',4));
           else
-            formule.append(QString("(:%1+%2)*%3+").arg(tVars[j]+1).arg(-moy,0,'G',4).arg(-TlfMat[j][nbvars+1],0,'G',4));
+            formule.append(QString("(:%1+%2)*%3+").arg(tVars[j]+1).arg(-mpfr_get_ld(moy, MPFR_RNDD ) ,0,'G',4).arg(-mpfr_get_ld(TmpMat[j][nbvars+1], MPFR_RNDD ) ,0,'G',4));
         }
-        formule.append(QString("%1").arg(constante,0,'G',4));
+        formule.append(QString("%1").arg(mpfr_get_ld(constante, MPFR_RNDD ) ,0,'G',4));
       }
 
     }
     else
     {
-      formule=QString("%1").arg(-TlfMat[nbvars][nbvars+1]);
+      formule=QString("%1").arg(-mpfr_get_ld(TmpMat[nbvars][nbvars+1], MPFR_RNDD ) );
       if (ui->CBNomoj->isChecked())
       {
         for (int j=0 ; j<nbvars ; j++)
         {
           QString Nomo=ModelDatoj.header1[tVars[j]];
           Nomo.replace(' ','_');
-          formule.append(QString("+%1*%2").arg(Nomo).arg(-TlfMat[j][nbvars+1],0,'G',4));
+          formule.append(QString("+%1*%2").arg(Nomo).arg(-mpfr_get_ld(TmpMat[j][nbvars+1], MPFR_RNDD ) ,0,'G',4));
         }
       }
       else
       {
         for (int j=0 ; j<nbvars ; j++)
-          formule.append(QString("+:%1*%2").arg(tVars[j]+1).arg(-TlfMat[j][nbvars+1],0,'G',4));
+          formule.append(QString("+:%1*%2").arg(tVars[j]+1).arg(-mpfr_get_ld(TmpMat[j][nbvars+1], MPFR_RNDD ) ,0,'G',4));
       }
     }
     ModelRegLin.setData(ligne,1,formule);
     //calcul moyenne et écart type
-    long double lfS,lfSC,lfS2,lfSC2,lfP,lfZ,lfTmp,lfEcart,lfY;
-    lfS=0.0;
-    lfSC=0.0;
-    lfS2=0.0;
-    lfSC2=0.0;
-    lfP=0.0;
+    mpfr_t lfS,lfSC,lfS2,lfSC2,lfP,lfZ,lfEcart,lfY;
+    mpfr_inits2( PREC , lfS,lfSC,lfS2,lfSC2,lfP,lfZ,lfEcart,lfY, (mpfr_ptr)NULL);
+    mpfr_set_si(lfS,0,MPFR_RNDD);
+    mpfr_set_si(lfSC,0,MPFR_RNDD);
+    mpfr_set_si(lfS2,0,MPFR_RNDD);
+    mpfr_set_si(lfSC2,0,MPFR_RNDD);
+    mpfr_set_si(lfP,0,MPFR_RNDD);
     formule = ModelRegLin.data(ligne,1).toString();
     QList<struct TTok> evalTokens;
     evalExpr(formule,getvars,&evalTokens);
@@ -515,16 +602,16 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
     {
       if (ui->CBGroupe->isChecked() )
       {
-        lfZ=0;
-        lfY=0;
+        mpfr_set_si(lfZ,0,MPFR_RNDD);
+        mpfr_set_si(lfY,0,MPFR_RNDD);
         int i;
         for (i=0 ; i< ui->SBGroupe->value() ; i++)
         {
           if (ligneEnCours < ui->TV_Datoj->model()->rowCount())
           {
             litVar(ligneEnCours);
-            lfZ= lfZ + evalTok(getvari,&evalTokens);
-            lfY = lfY + TlfVar[varY];
+            mpfr_add (lfZ , lfZ , evalTok(getvari,&evalTokens),MPFR_RNDD);
+            mpfr_add (lfY , lfY , TmpVar[varY],MPFR_RNDD);
             ligneEnCours++;
           }
           else
@@ -532,36 +619,62 @@ void MainWindow::RegLin(int *tVars, int nbvars, int ligne)
         }
         if (i< ui->SBGroupe->value())
           break;
-        lfZ =lfZ/ui->SBGroupe->value();
-        lfY =lfY/ui->SBGroupe->value();
+        mpfr_div_si (lfZ , lfZ , ui->SBGroupe->value(),MPFR_RNDD);
+        mpfr_div_si (lfY , lfY , ui->SBGroupe->value(),MPFR_RNDD);
       }
       else
       {
         litVar(ligneEnCours);
-        lfZ=evalTok(getvari,&evalTokens);
-        lfY=TlfVar[varY];
+        mpfr_set ( lfZ , evalTok(getvari,&evalTokens),MPFR_RNDD);
+        mpfr_set ( lfY , TmpVar[varY],MPFR_RNDD);
       }
-      lfS=lfS+lfZ;
-      lfSC=lfSC+lfZ*lfZ;
-      lfS2=lfS2+lfZ-lfY;
-      lfSC2=lfSC2+(lfZ-lfY)*(lfZ-lfY);
-      lfP=lfP+lfZ*lfY;
+      mpfr_add (lfS , lfS , lfZ , MPFR_RNDD);
+      mpfr_sqr (lfTmp , lfZ , MPFR_RNDD);
+      mpfr_add (lfSC , lfSC , lfTmp , MPFR_RNDD);
+      mpfr_add (lfS2 , lfS2 , lfZ , MPFR_RNDD);
+      mpfr_sub (lfS2 , lfS2 , lfY , MPFR_RNDD);
+      //lfSC2=lfSC2+(lfZ-lfY)*(lfZ-lfY);
+      mpfr_sub (lfTmp , lfZ , lfY , MPFR_RNDD);
+      mpfr_sqr (lfTmp , lfTmp , MPFR_RNDD);
+      mpfr_add (lfSC2 , lfSC2 , lfTmp , MPFR_RNDD);
+      //lfP=lfP+lfZ*lfY;
+      mpfr_mul (lfTmp , lfZ , lfY , MPFR_RNDD);
+      mpfr_add (lfP , lfP , lfTmp , MPFR_RNDD);
     } // fin while
     // calcul ecart type de (Z-variable)
-    lfTmp=(lfSC2/LPoints-lfS2*lfS2/LPoints/LPoints);
-    if (lfTmp >0) lfTmp=sqrt(lfTmp);
-    else lfTmp=0;
-    ModelRegLin.setData(ligne,2,QString("%1").arg(lfTmp));
+    //lfTmp=(lfSC2/LPoints-lfS2*lfS2/LPoints/LPoints);
+    mpfr_sqr(lfTmp2 , lfS2 , MPFR_RNDD);
+    mpfr_div_si(lfTmp2 , lfTmp2 , LPoints*LPoints , MPFR_RNDD);
+    mpfr_div_si(lfTmp , lfSC2 , LPoints , MPFR_RNDD);
+    mpfr_sub(lfTmp , lfTmp , lfTmp2 , MPFR_RNDD);
+    if (mpfr_sgn(lfTmp) >0) mpfr_sqrt (lfTmp , lfTmp , MPFR_RNDD);
+    else mpfr_set_si (lfTmp , 0 , MPFR_RNDD);
+    ModelRegLin.setData(ligne,2,QString("%1").arg(mpfr_get_ld(lfTmp,MPFR_RNDD)));
     // calcul correlation Z et variable
     // d'abord calcul ecart type de Z :
-    lfTmp=lfSC/LPoints-lfS*lfS/LPoints/LPoints;
-    if (lfTmp >0) lfEcart=sqrt(lfTmp);
-    else lfEcart=0;
-    lfTmp=lfP/LPoints-lfS*TlfSommes[varY]/LPoints/LPoints;
-    if (( TlfEcart[varY]!= 0) && (lfEcart>0))
-       lfTmp= lfTmp/TlfEcart[varY]/lfEcart;
-    else lfTmp=0;
-    ModelRegLin.setData(ligne,3,QString("%1").arg(abs(lfTmp)));
+    //lfTmp=lfSC/LPoints-lfS*lfS/LPoints/LPoints;
+    mpfr_sqr(lfTmp2 , lfS , MPFR_RNDD);
+    mpfr_div_si(lfTmp2 , lfTmp2 , LPoints*LPoints , MPFR_RNDD);
+    mpfr_div_si(lfTmp , lfSC , LPoints , MPFR_RNDD);
+    mpfr_sub(lfTmp , lfTmp , lfTmp2 , MPFR_RNDD);
+
+    if (mpfr_sgn(lfTmp) >0) mpfr_sqrt(lfEcart,lfTmp , MPFR_RNDD);
+    else mpfr_set_si (lfEcart , 0 , MPFR_RNDD);
+    //lfTmp=lfP/LPoints-lfS*TmpSommes[varY]/LPoints/LPoints;
+    mpfr_mul(lfTmp2 , lfS , TmpSommes[varY] , MPFR_RNDD);
+    mpfr_div_si(lfTmp2 , lfTmp2 , LPoints*LPoints , MPFR_RNDD);
+    mpfr_div_si(lfTmp , lfP , LPoints , MPFR_RNDD);
+    mpfr_sub(lfTmp , lfTmp , lfTmp2 , MPFR_RNDD);
+    if (( mpfr_sgn(TmpEcart[varY]) != 0) && (mpfr_sgn(lfEcart) >0))
+    {
+      mpfr_div(lfTmp , lfTmp , TmpEcart[varY] , MPFR_RNDD);
+      mpfr_div(lfTmp , lfTmp , lfEcart , MPFR_RNDD);
+    }
+    else mpfr_set_si (lfTmp , 0 , MPFR_RNDD);
+    mpfr_abs(lfTmp , lfTmp , MPFR_RNDD);
+    ModelRegLin.setData(ligne,3,QString("%1").arg(mpfr_get_ld(lfTmp , MPFR_RNDD)));
+  mpfr_clears(lfTmp, lfTmp2, constante, moy, (mpfr_ptr)NULL);
+  mpfr_clears(lfS,lfSC,lfS2,lfSC2,lfP,lfZ,lfEcart,lfY, (mpfr_ptr)NULL);
 }
 
 // fait les régressions linéaires en ajoutant une variable à celles déjà sélectionnées
@@ -699,20 +812,22 @@ void MainWindow::on_PBAldonu_clicked()
   for (int i=0 ; i<ModelDatoj.rowCount() ; i++ )
   {
     litVar(i);
-    ModelDatoj.setData(i, Kol, (double)evalTok(getvari,&evalTokens));
+    ModelDatoj.setData(i, Kol, mpfr_get_d(evalTok(getvari,&evalTokens), MPFR_RNDD));
   }
   if(ModelDatoj.getNbHeader()>=1) ModelDatoj.header1 << ui->LEFormule->text().arg(Kol+1);
   ModelDatoj.headerDataChanged(Qt::Horizontal, 0, ModelDatoj.header1.count());
 }
 
-static void remplitmatrice(int n,long double tlfSXk[], long double tlfSXkY[],int nbPoints)
+static void remplitmatrice(int n,mpfr_t tlfSXk[], mpfr_t tlfSXkY[],int nbPoints)
 {
   for ( int i=0 ; i<=n ; i++)
   {
     for (int j=0 ; j<=n ; j++)
     {
-      TlfMat[i][j]=tlfSXk[j+i]/nbPoints;
-      TlfMat[i][n+1]= -tlfSXkY[i]/nbPoints;
+      mpfr_div_si ( TmpMat[i][j] , tlfSXk[j+i] , nbPoints , MPFR_RNDD);
+      //TmpMat[i][n+1]= -tlfSXkY[i]/nbPoints;
+      mpfr_div_si (TmpMat[i][n+1] , tlfSXkY[i] , nbPoints , MPFR_RNDD);
+      mpfr_neg (TmpMat[i][n+1] , TmpMat[i][n+1] , MPFR_RNDD);
     }
   }
 }
@@ -740,12 +855,15 @@ void MainWindow::on_PBGraf_clicked()
 
   DerPoly=ui->SBDerPoly->value();
   // calcul des polynômes : préparation
-  long double TlfSXk[MAXPOLY*2+2];
-  long double TlfSXkY[MAXPOLY*2+2];
+  mpfr_t lfTmp , X , Y ,totX, totY ;
+  mpfr_inits2 ( PREC , lfTmp , X , Y ,totX, totY , (mpfr_ptr)NULL );
+  mpfr_t TmpSXk[MAXPOLY*2+2];
+  mpfr_t TmpSXkY[MAXPOLY*2+2];
   for (int i=0 ; i<=2*DerPoly ; i++)
   {
-    TlfSXk[i]=0;
-    TlfSXkY[i]=0;
+    mpfr_inits2 (PREC , TmpSXk[i] , TmpSXkY[i] , (mpfr_ptr)NULL);
+    mpfr_set_si (TmpSXk[i] , 0 , MPFR_RNDD);
+    mpfr_set_si (TmpSXkY[i] , 0 , MPFR_RNDD);
   }
 
   // dessin du nuage de points :
@@ -754,13 +872,13 @@ void MainWindow::on_PBGraf_clicked()
  int varX=ui->SBGraVarX->value()-1;
  int varY=ui->SBGraVarY->value()-1;
   ModelDatoj.sortN(varX,0,0,Qt::AscendingOrder); // trier
-
-  long double moyX=TlfSommes[varX]/LCount;
-  long double minX=moyX-2*TlfEcart[varX];
-  long double maxX=moyX+2*TlfEcart[varX];
-  long double moyY=TlfSommes[varY]/LCount;
-  long double minY=moyY-2*TlfEcart[varY];
-  long double maxY=moyY+2*TlfEcart[varY];
+  double moyX,minX,maxX,moyY,minY,maxY;
+  moyX = mpfr_get_d(TmpSommes[varX] , MPFR_RNDD)/LCount;
+  minX=moyX-2* mpfr_get_d(TmpEcart[varX] , MPFR_RNDD);
+  maxX=moyX+2* mpfr_get_d(TmpEcart[varX] , MPFR_RNDD);
+  moyY = mpfr_get_d(TmpSommes[varY] , MPFR_RNDD)/LCount;
+  minY=moyY-2* mpfr_get_d(TmpEcart[varY] , MPFR_RNDD);
+  maxY=moyY+2* mpfr_get_d(TmpEcart[varY] , MPFR_RNDD);
   qreal grafX=(moyX-minX)*W/(maxX-minX);
   qreal grafY=(maxY-moyY)*H/(maxY-minY);
 
@@ -776,19 +894,20 @@ void MainWindow::on_PBGraf_clicked()
   text->setPos(grafX,H - text->boundingRect().height()-1);
   int tailleEch=ModelDatoj.rowCount()/W*10;
   int nbEch=0;
-  long double totX=0.0, totY=0.0;
+  mpfr_set_ui ( totX , 0 , MPFR_RNDD);
+  mpfr_set_ui ( totY , 0 , MPFR_RNDD);
 
   for (int i=0 ; i<ModelDatoj.rowCount() ; i++ )
   {
     litVar(i);
-    long double X=TlfVar[varX];
-    long double Y=TlfVar[varY];
-    totX += X;
-    totY += Y;
+    mpfr_set ( X , TmpVar[varX] , MPFR_RNDD);
+    mpfr_set ( Y , TmpVar[varY] , MPFR_RNDD);
+    mpfr_add ( totX , totX , X , MPFR_RNDD);
+    mpfr_add ( totY , totY , Y , MPFR_RNDD);
     if (++nbEch >= tailleEch)
     {
-      long double moyX=  totX/nbEch;
-      long double moyY = totY/nbEch;
+      double moyX=  mpfr_get_d(totX , MPFR_RNDD)/nbEch;
+      double moyY = mpfr_get_d(totY , MPFR_RNDD)/nbEch;
 //      if ((minX<moyX && moyX<maxX) && (minY<moyY && moyY<maxY))
       {
         grafX=(moyX-minX)*W/(maxX-minX);
@@ -797,30 +916,30 @@ void MainWindow::on_PBGraf_clicked()
         line = scene->addLine(grafX,grafY-2,grafX,grafY+2,moyPen);
         line->setToolTip(QString("X=%1,Y=%2").arg(moyX).arg(moyY));
       }
-      totY=0.0;
-      totX=0.0;
+      mpfr_set_ui ( totX , 0 , MPFR_RNDD);
+      mpfr_set_ui ( totY , 0 , MPFR_RNDD);
       nbEch=0;
     }
-    grafX=(X-minX)*W/(maxX-minX);
-    grafY=(maxY-Y)*H/(maxY-minY);
+    grafX=(mpfr_get_d(X,MPFR_RNDD)-minX)*W/(maxX-minX);
+    grafY=(maxY-mpfr_get_d(Y,MPFR_RNDD))*H/(maxY-minY);
 //    if ((minX<X && X<maxX) && (minY<Y && Y<maxY))
     {
         //scene->addLine(grafX-1,grafY,grafX+1,grafY,outlinePen);
         line = scene->addLine(grafX,grafY,grafX,grafY,pointPen);
-        line->setToolTip(QString("X=%1,Y=%2").arg(X).arg(Y));
+        line->setToolTip(QString("X=%1,Y=%2").arg(mpfr_get_d(X , MPFR_RNDD)).arg(mpfr_get_d(Y , MPFR_RNDD)));
     }
     // préparation polynômes :
-    long double lfTmp=1.0;
+    mpfr_set_ui ( lfTmp , 1 , MPFR_RNDD);
     for (int j=0 ; j<=2*DerPoly ; j++)
     {
-      TlfSXk[j]=TlfSXk[j]+lfTmp;
-      lfTmp=lfTmp*TlfVar[varX];
+      mpfr_add ( TmpSXk[j] , TmpSXk[j] , lfTmp , MPFR_RNDD);
+      mpfr_mul ( lfTmp , lfTmp , TmpVar[varX] , MPFR_RNDD);
     }
-    lfTmp=TlfVar[varY];
+    mpfr_set ( lfTmp , TmpVar[varY] , MPFR_RNDD);
     for (int j=0 ; j<=DerPoly ; j++)
     {
-      TlfSXkY[j]=TlfSXkY[j]+lfTmp;
-      lfTmp=lfTmp*TlfVar[varX];
+      mpfr_add ( TmpSXkY[j] , TmpSXkY[j] , lfTmp , MPFR_RNDD);
+      mpfr_mul ( lfTmp , lfTmp , TmpVar[varX] , MPFR_RNDD);
     }
 
   }
@@ -830,7 +949,7 @@ void MainWindow::on_PBGraf_clicked()
 
   for (int i=0 ; i<=DerPoly ; i++)
   {
-    remplitmatrice(i,TlfSXk,TlfSXkY,LPoints);
+    remplitmatrice(i,TmpSXk,TmpSXkY,LPoints);
     resoutMatrice(i);
     // affichage des polynômes :
     ModelPoly.header1 << QString("P%1").arg(i);     // horizontal header
@@ -841,32 +960,32 @@ void MainWindow::on_PBGraf_clicked()
     QString degre="1";
     for (int j=0 ; j<= i ; j++)
     {
-      ModelPoly.setData(j,i,QString("%1").arg(-TlfMat[j][i+1]));
-      formule.append( QString("%1*%2").arg(degre).arg(-TlfMat[j][i+1]));
+      ModelPoly.setData(j,i,QString("%1").arg(-mpfr_get_d(TmpMat[j][i+1] , MPFR_RNDD)));
+      formule.append( QString("%1*%2").arg(degre).arg(-mpfr_get_d(TmpMat[j][i+1] , MPFR_RNDD)));
       if(j==0) degre=QString("+:%1").arg(varX+1);
       else degre.append(QString("*:%1").arg(varX+1));
     }
     ModelPoly.setData(DerPoly+1,i,formule);
-    //  SGPoly.cells[i+1,j+1]:=floatToStr(-TlfMat[j,i+1]);
+    //  SGPoly.cells[i+1,j+1]:=floatToStr(-TmpMat[j,i+1]);
   }
   ui->TV_Poly->setModel(&ModelPoly);
   // dessin des Polynômes :
   // degré 1 :
-  long double realY = ModelPoly.data(0,1).toDouble()+minX*ModelPoly.data(1,1).toDouble();
-  long double realY2 = ModelPoly.data(0,1).toDouble()+maxX*ModelPoly.data(1,1).toDouble();
+  qreal realY = ModelPoly.data(0,1).toDouble()+minX*ModelPoly.data(1,1).toDouble();
+  qreal realY2 = ModelPoly.data(0,1).toDouble()+maxX*ModelPoly.data(1,1).toDouble();
   grafY=(maxY-realY)*H/(maxY-minY);
-  long double grafY2=(maxY-realY2)*H/(maxY-minY);
+  qreal grafY2=(maxY-realY2)*H/(maxY-minY);
   line = scene->addLine(0,grafY,W,grafY2,polyPen);
   line->setToolTip(QString("poly 1"));
   for (int grafX=1 ; grafX<W-1 ; grafX++)
   {
       //    grafX=(X-minX)*W/(maxX-minX);
-    long double realX=minX+(grafX*1.0)/W*(maxX-minX);
-    long double realY;
+    qreal realX=minX+(grafX*1.0)/W*(maxX-minX);
+    qreal realY;
     for (int degre=2 ; degre<= DerPoly ; degre++)
     {
         realY=ModelPoly.data(0,degre).toDouble();
-        long double Xn=realX;
+        qreal Xn=realX;
         for (int i=1 ; i<= degre ; i++)
         {
           realY += ModelPoly.data(i,degre).toDouble()*Xn;
@@ -878,7 +997,11 @@ void MainWindow::on_PBGraf_clicked()
     }
 
   }
-
+  mpfr_clears ( lfTmp , X , Y ,totX, totY , (mpfr_ptr)NULL );
+  for (int i=0 ; i<=2*DerPoly ; i++)
+  {
+    mpfr_clears ( TmpSXk[i] , TmpSXkY[i] , (mpfr_ptr)NULL);
+  }
 }
 
 void MainWindow::on_SBNbImp_textChanged(const QString &arg1)

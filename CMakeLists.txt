@@ -1,6 +1,11 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.19)
+
+set(CMAKE_BUILD_TYPE Debug)
 
 project(correl LANGUAGES CXX)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
@@ -55,4 +60,9 @@ else()
     endif()
 endif()
 
-target_link_libraries(correl PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
+find_package(MPFR REQUIRED)
+message(STATUS "MPFR Found: ${MPFR_FOUND}")
+#target_link_libraries(correl ${MPFR_LIBRARIES})
+
+target_link_libraries(correl PRIVATE Qt${QT_VERSION_MAJOR}::Widgets ${MPFR_LIBRARIES} )
+

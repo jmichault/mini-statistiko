@@ -20,7 +20,7 @@
    </sizepolicy>
   </property>
   <property name="windowTitle">
-   <string>MainWindow</string>
+   <string>Correl MPFR</string>
   </property>
   <widget class="QWidget" name="centralwidget">
    <property name="sizePolicy">
@@ -532,6 +532,9 @@
               <widget class="QSpinBox" name="SBNbVars">
                <property name="minimum">
                 <number>1</number>
+               </property>
+               <property name="maximum">
+                <number>14</number>
                </property>
                <property name="value">
                 <number>3</number>
